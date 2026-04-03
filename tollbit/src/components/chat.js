@@ -1,0 +1,488 @@
+import { FlashList } from "@shopify/flash-list";
+import { LinearGradient } from "expo-linear-gradient";
+
+// x402 Libraries for the client-side payment protocol.
+import { x402Client } from "@x402/core/client";
+import { ExactEvmScheme } from "@x402/evm/exact/client";
+import { wrapFetchWithPayment } from "@x402/fetch";
+
+import { Ionicons } from "@expo/vector-icons";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Toast } from "toastify-react-native";
+
+import { GeminiStyles } from "../core/styles";
+import { formatTimestamp } from "../core/utils";
+import ContextModule from "../providers/contextModule";
+import { useWallet } from "../providers/walletProvider";
+
+const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
+
+// Base URL for the API (Empty string implies relative/localhost in Expo dev).
+const AI_URL = "";
+
+/**
+ * AGENT TIER DEFINITIONS
+ * Maps UI labels to backend routes, pricing, and diagnostic IDs.
+ */
+const TIERS = [
+  { label: "Basic", subLabel: "8B - Answers quickly", route: "/api/basic", price: "$0.001", toolPrice: "$0.003", id: "#101" },
+  { label: "Advanced", subLabel: "17B - Solves complex problems", route: "/api/advance", price: "$0.005", toolPrice: "$0.01", id: "#102" },
+  { label: "Expert", subLabel: "70B - Advanced math and code", route: "/api/expert", price: "$0.01", toolPrice: "$0.02", id: "#103" },
+];
+
+/**
+ * SUGGESTION CHIPS
+ * Quick-start prompts displayed in the Hero view.
+ */
+const SUGGESTIONS = [
+  { icon: "image-outline", text: "Create image" },
+  { icon: "music-note", text: "Create music" },
+  { icon: "video-outline", text: "Create video" },
+  { icon: "school-outline", text: "Help me learn" },
+  { icon: "sparkles-outline", text: "Boost my day" },
+  { icon: "pencil-outline", text: "Write anything" },
+];
+
+export default function AIAppChat() {
+  const context = useContext(ContextModule);
+  const { walletClient, account, status, connect } = useWallet();
+
+  const listRef = useRef(null);
+
+  // UI STATE
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [tierIndex, setTierIndex] = useState(0);
+  const [showModelMenu, setShowModelMenu] = useState(false);
+  const [showToolsMenu, setShowToolsMenu] = useState(false);
+  const [toolsEnabled, setToolsEnabled] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  /**
+   * DYNAMIC INPUT LOGIC
+   * Measures content height to animate the input box between 1 and 4 lines.
+   */
+  const MIN_CONTENT = 48; // 1 line height
+  const MAX_CONTENT = 96; // 4 lines height
+  const animatedHeight = useRef(new Animated.Value(MIN_CONTENT)).current;
+
+  const animateToHeight = (toValue) => {
+    Animated.spring(animatedHeight, {
+      toValue,
+      useNativeDriver: false,
+      tension: 80,
+      friction: 12,
+    }).start();
+  };
+
+  const chatGeneral = context.value.chatGeneral || [];
+  const showHero = chatGeneral.length === 0;
+
+  /**
+   * MESSAGE PROCESSING ENGINE
+   * Handles the end-to-end flow of sending a message and receiving an AI response.
+   */
+  const sendMessage = useCallback(async (msgOverride) => {
+    const activeMsg = msgOverride || message;
+    if (!activeMsg.trim() || loading) return;
+    
+    // GUARD: Wallet connection requirement.
+    if (!walletClient || !account) {
+      Toast.warn("Please connect your wallet first");
+      return;
+    }
+
+    const userMsg = activeMsg;
+    const tier = TIERS[tierIndex];
+
+    setMessage("");
+    animateToHeight(MIN_CONTENT);
+    setLoading(true);
+
+    // TRACE-ID: Generate a unique ID for end-to-end request tracking.
+    const traceId = Math.random().toString(36).substring(2, 15);
+
+    // OPTIMISTIC UI: Add the user's message immediately.
+    const newUserChat = [
+      ...chatGeneral,
+      { message: userMsg, type: "user", time: Date.now(), traceId },
+    ];
+    await context.setValueAsync({ chatGeneral: newUserChat });
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+
+    try {
+      /**
+       * x402 CLIENT CONFIGURATION
+       * Sets up the EVM signing hooks for payment authorization.
+       */
+      const xClient = new x402Client();
+      xClient.register("eip155:84532", new ExactEvmScheme({
+        address: account,
+        signTypedData: async (typedData) => {
+          return await walletClient.signTypedData({
+            account,
+            ...typedData,
+          });
+        },
+        signMessage: async ({ message }) => {
+          return await walletClient.signMessage({
+            account,
+            message,
+          });
+        },
+      }));
+
+      // EXECUTION: Wrap standard fetch with x402 logic.
+      // This automatically triggers the wallet signing prompt if the backend returns a 402.
+      const fetchWithPay = wrapFetchWithPayment(fetch, xClient);
+      // HISTORY: Compile the last 5 messages (user + system) for conversation context.
+      // Excludes the new user message (it's sent separately as `message`).
+      const history = chatGeneral
+        .filter(m => m.type === "user" || m.type === "system")
+        .slice(-5)
+        .map(m => ({ role: m.type === "user" ? "human" : "ai", content: m.message }));
+
+      const res = await fetchWithPay(`${AI_URL}${tier.route}`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          "X-Geppetto-Trace-Id": traceId,
+          "X-Tools-Enabled": toolsEnabled ? "true" : "false"
+        },
+        body: JSON.stringify({
+          message: userMsg,
+          history,
+          clientTime: new Date().toLocaleString(),
+          toolsEnabled,
+          context: { thread_id: account },
+        }),
+      });
+
+      // 🛡️ [DEBUG: RESPONSE_HANDSHAKE]
+      // wrapFetchWithPayment handles the 402 retry loop internally.
+      // If result is reached here, it's either the final data or a final error.
+      if (!res.ok) {
+        // Safe parsing: Only attempt .json() if the status suggests a body might exist.
+        // During a cancelled 402 flow, the body is often empty, which triggers SyntaxError.
+        let errorData = {};
+        if (res.status !== 402) {
+          try {
+            errorData = await res.json();
+          } catch (e) {
+            vLog(account, "Failed to parse error JSON (Empty body).");
+          }
+        }
+        throw new Error(errorData.error || `Server response error (Status: ${res.status}, ID: ${tier.id})`);
+      }
+
+      // Safe body parsing for success
+      const data = await res.json().catch(() => ({}));
+      
+      // PERSISTENCE: Append the AI response on top of newUserChat (which already has the user's message).
+      // DO NOT use context.value.chatGeneral here — it's a stale closure from before the user message was added.
+      await context.setValueAsync({
+        chatGeneral: [
+          ...newUserChat,
+          {
+            message: data.message?.replace(/^\n+/, "") || "Geppetto did not provide a response.",
+            type: "system",
+            time: Date.now(),
+            traceId: data.traceId || traceId
+          },
+        ],
+      });
+
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+    } catch (err) {
+      console.error("Chat Error:", err);
+      // ERROR HANDLING: Standardize error display with Tier-specific IDs.
+      const errorMessage = err.message.includes("ID:") ? err.message : `Network or payment error. Ensure you are on Base Sepolia. (ID: ${tier.id})`;
+      
+      Toast.error(errorMessage);
+
+      context.setValue({
+        chatGeneral: [
+          ...newUserChat,
+          {
+            message: errorMessage,
+            type: "system",
+            time: Date.now(),
+          },
+        ],
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [message, loading, walletClient, account, tierIndex, context, chatGeneral]);
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      style={styles.container}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+    >
+      {/* TOOLS MENU (Overlay) */}
+      {showToolsMenu && (
+        <>
+          <Pressable
+            style={GeminiStyles.modelMenuOverlay}
+            onPress={() => setShowToolsMenu(false)}
+          />
+          <View style={[GeminiStyles.toolsMenuContainer, { paddingVertical: 8 }]}>
+            <Text style={[GeminiStyles.modelItemSub, { paddingHorizontal: 16, paddingBottom: 8, color: '#9AA0A6', letterSpacing: 1, textTransform: 'uppercase', fontSize: 10 }]}>Agent Tools</Text>
+            <Pressable
+              style={[GeminiStyles.modelMenuItem, toolsEnabled && GeminiStyles.modelMenuItemActive]}
+              onPress={() => setToolsEnabled(prev => !prev)}
+            >
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Ionicons name="globe-outline" size={16} color={toolsEnabled ? "#6366F1" : "#E3E3E3"} />
+                  <Text style={[GeminiStyles.modelItemTitle, toolsEnabled && { color: '#6366F1' }]}>Web Search</Text>
+                </View>
+                <Text style={GeminiStyles.modelItemSub}>
+                  DuckDuckGo · {toolsEnabled ? TIERS[tierIndex].toolPrice : TIERS[tierIndex].price} → {TIERS[tierIndex].toolPrice} when active
+                </Text>
+              </View>
+              <View style={[
+                { width: 36, height: 20, borderRadius: 10, justifyContent: 'center', paddingHorizontal: 2 },
+                { backgroundColor: toolsEnabled ? '#6366F1' : '#3A3A3A' }
+              ]}>
+                <View style={[
+                  { width: 16, height: 16, borderRadius: 8, backgroundColor: '#fff' },
+                  { transform: [{ translateX: toolsEnabled ? 16 : 0 }] }
+                ]} />
+              </View>
+            </Pressable>
+          </View>
+        </>
+      )}
+
+      {/* MODEL SELECTION MENU (Overlay) */}
+      {showModelMenu && (
+        <>
+          <Pressable 
+            style={GeminiStyles.modelMenuOverlay} 
+            onPress={() => setShowModelMenu(false)} 
+          />
+          <View style={GeminiStyles.modelMenuContainer}>
+            {TIERS.map((tier, idx) => (
+              <Pressable
+                key={idx}
+                style={[
+                  GeminiStyles.modelMenuItem,
+                  tierIndex === idx && GeminiStyles.modelMenuItemActive
+                ]}
+                onPress={() => {
+                  setTierIndex(idx);
+                  setShowModelMenu(false);
+                }}
+              >
+                <View>
+                  <Text style={GeminiStyles.modelItemTitle}>{tier.label}</Text>
+                  <Text style={GeminiStyles.modelItemSub}>{tier.subLabel}</Text>
+                </View>
+                {tierIndex === idx && (
+                  <Ionicons name="checkmark" size={18} color="#6366F1" />
+                )}
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+
+      {/* CHAT MESSAGES / HERO VIEW */}
+      <View style={{ flex: 1, width: "100%" }}>
+        {showHero ? (
+          <ScrollView 
+            contentContainerStyle={{ paddingBottom: 100 }}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={GeminiStyles.heroContainer}>
+              <Text style={GeminiStyles.greetingText}>Hi User</Text>
+              <Text style={GeminiStyles.promptText}>Where should we start?</Text>
+            </View>
+            <View style={GeminiStyles.suggestionsList}>
+              {SUGGESTIONS.map((item, idx) => (
+                <Pressable 
+                  key={idx} 
+                  style={GeminiStyles.suggestionChip}
+                  onPress={() => sendMessage(item.text)}
+                >
+                  <Ionicons name={item.icon} size={18} color="#6366F1" style={{ marginRight: 12 }} />
+                  <Text style={GeminiStyles.suggestionText}>{item.text}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </ScrollView>
+        ) : (
+          <FlashList
+            ref={listRef}
+            data={chatGeneral}
+            extraData={tick}
+            showsVerticalScrollIndicator={false}
+            renderItem={({ item }) => {
+              const isUser = item.type === "user";
+              return (
+                <View style={[styles.messageContainer, isUser ? styles.userAlign : styles.systemAlign]}>
+                  {isUser ? (
+                    <LinearGradient
+                      colors={["#4F46E5", "#6366F1"]}
+                      style={[styles.bubble, styles.userBubble]}
+                    >
+                      <Text style={[styles.messageText, { color: "white" }]}>{item.message}</Text>
+                    </LinearGradient>
+                  ) : (
+                    <View style={[styles.bubble, styles.systemBubble]}>
+                      <Text style={[styles.messageText, { color: "white" }]}>{item.message}</Text>
+                    </View>
+                  )}
+                  <Text style={styles.timestamp}>{formatTimestamp(item.time)}</Text>
+                </View>
+              );
+            }}
+            estimatedItemSize={100}
+            keyExtractor={(item, index) => index.toString()}
+            contentContainerStyle={styles.listPadding}
+          />
+        )}
+      </View>
+
+      {/* INPUT AREA */}
+      <View style={GeminiStyles.inputBox}>
+        {status !== "connected" ? (
+          <Pressable style={styles.connectButton} onPress={connect}>
+            <Text style={styles.connectText}>Connect Wallet to Chat</Text>
+          </Pressable>
+        ) : (
+          <View style={{ position: 'relative' }}>
+            {/* HIDDEN MEASURING INPUT: Used to calculate content height for the animation. */}
+            <TextInput
+              multiline
+              value={message}
+              style={[styles.input, { position: "absolute", opacity: 0, width: "100%", zIndex: -1 }]}
+              onContentSizeChange={(e) => {
+                const rawH = e.nativeEvent.contentSize.height;
+                const clamped = Math.min(Math.max(rawH, MIN_CONTENT), MAX_CONTENT);
+                animateToHeight(clamped);
+              }}
+              editable={false}
+              pointerEvents="none"
+              tabIndex={-1}
+            />
+            
+            {/* VISIBLE ANIMATED INPUT */}
+            <AnimatedTextInput
+              placeholder="Ask Gemini"
+              placeholderTextColor="#9AA0A6"
+              multiline
+              value={message}
+              showVerticalScrollIndicator={false}
+              onChangeText={(text) => setMessage(text)}
+              style={[styles.input, { height: animatedHeight }]}
+            />
+            
+            {/* ACTION BAR (Bottom of Input Box) */}
+            <View style={GeminiStyles.inputActionRow}>
+              <View style={GeminiStyles.inputLeftActions}>
+                <Ionicons name="add" size={24} color="#E3E3E3" />
+                <Pressable onPress={() => { setShowToolsMenu(prev => !prev); setShowModelMenu(false); }}>
+                  <Ionicons
+                    name="options-outline"
+                    size={22}
+                    color={toolsEnabled ? "#6366F1" : "#E3E3E3"}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={GeminiStyles.inputRightActions}>
+                {/* TIER PICKER TRIGGER */}
+                <Pressable 
+                  style={GeminiStyles.modelSelector}
+                  onPress={() => { setShowModelMenu(prev => !prev); setShowToolsMenu(false); }}
+                >
+                  <Text style={GeminiStyles.modelText}>{TIERS[tierIndex].label}</Text>
+                  <Ionicons name="chevron-down" size={14} color="#9AA0A6" />
+                </Pressable>
+                
+                {loading ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Pressable 
+                    onPress={() => sendMessage()}
+                    disabled={!message.trim() || loading}
+                    style={{ opacity: message.trim() ? 1 : 0.3 }}
+                  >
+                    <Ionicons name="send" size={24} color="#FFFFFF" />
+                  </Pressable>
+                )}
+              </View>
+            </View>
+          </View>
+        )}
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { 
+    flex: 1, 
+    backgroundColor: "#131314",
+    // CROSS-PLATFORM: Hide Scrollbars on Web browsers.
+    ...Platform.select({
+      web: {
+        scrollbarWidth: "none",
+        msOverflowStyle: "none",
+      },
+    }),
+  },
+  listPadding: { paddingHorizontal: 16, paddingVertical: 20 },
+  messageContainer: { marginBottom: 20, maxWidth: "85%" },
+  userAlign: { alignSelf: "flex-end", alignItems: "flex-end" },
+  systemAlign: { alignSelf: "flex-start", alignItems: "flex-start" },
+  bubble: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 24, width: "100%" },
+  userBubble: { borderBottomRightRadius: 4 },
+  systemBubble: { backgroundColor: "#1E1F20", borderBottomLeftRadius: 4, overflow: "hidden" },
+  messageText: { fontSize: 16, lineHeight: 24, fontFamily: "Inter_400Regular", color: "white", flexShrink: 1, flexWrap: "wrap" },
+  timestamp: { fontSize: 10, color: "#9AA0A6", marginTop: 4, fontFamily: "Inter_400Regular" },
+  input: { 
+    color: "white", 
+    fontSize: 16, 
+    lineHeight: 24,
+    paddingHorizontal: 12, 
+    paddingVertical: 6,
+    fontFamily: "Inter_400Regular", 
+    textAlignVertical: "top",
+    borderWidth: 0,
+    outlineStyle: "none",
+    minHeight: 24,
+    maxHeight: 96,
+    ...Platform.select({
+      web: {
+        scrollbarWidth: "none",
+        msOverflowStyle: "none",
+        resize: "none",
+        overflow: "hidden",
+      },
+    }),
+  },
+  connectButton: { paddingVertical: 12, alignItems: "center" },
+  connectText: { color: "#6366F1", fontWeight: "700", fontFamily: "Inter_700Bold", fontSize: 14 },
+});

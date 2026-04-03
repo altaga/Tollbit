@@ -1,0 +1,1 @@
+export const facilitatorAddress = "0x86a5C0048A505a049382046b57279668e7296Df9";

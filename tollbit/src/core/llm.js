@@ -1,0 +1,159 @@
+/**
+ * 🤖 GEPPETTO LABS - CORE LLM INFRASTRUCTURE
+ *
+ * Shared utilities: model factory, history builder, output parser.
+ * createAgent is intentionally NOT here — it lives in each API route (server-only).
+ */
+process.env.LANGCHAIN_TRACING_V2 = "false";
+
+import { ChatBedrockConverse } from "@langchain/aws";
+import { DuckDuckGoSearch } from "@langchain/community/tools/duckduckgo_search";
+import { AIMessage, HumanMessage, SystemMessage } from "@langchain/core/messages";
+
+export { AIMessage, HumanMessage, SystemMessage };
+
+// ── Logging ───────────────────────────────────────────────────────────────────
+const vLog = (...args) => {
+  if (process.env.VERBOSE_DEBUG === "true") console.log(">> [LLM_INFRA:VERBOSE]", ...args);
+};
+const dLog = (...args) => console.log(">> [LLM_INFRA:DASHBOARD]", ...args);
+const log  = (...args) => console.log(">> [LLM_INFRA]", ...args);
+
+// ── Tool Registry ─────────────────────────────────────────────────────────────
+/**
+ * Returns the available LangChain tools.
+ * Instantiated per-request to avoid shared mutable state.
+ */
+export function buildTools() {
+  return [new DuckDuckGoSearch({ maxResults: 3 })];
+}
+
+// ── Model Factory ─────────────────────────────────────────────────────────────
+/**
+ * Returns a configured ChatBedrockConverse instance.
+ * Supports Bearer-token (Tollbit proxy) and IAM credential pairs.
+ */
+export function getLLM(provider, apiKey, options = {}) {
+  vLog(`INITIALIZING_LLM: [${provider}]`, JSON.stringify(options));
+
+  try {
+    if (provider !== "Bedrock") throw new Error(`Provider "${provider}" is not supported.`);
+
+    const bConfig = {
+      region: options.region || "us-east-1",
+      model:  options.modelName || "us.amazon.nova-2-lite-v1:0",
+    };
+
+    if (!apiKey || !apiKey.includes(":")) {
+      dLog("BEDROCK: USING_BEARER_TOKEN_AUTH");
+      process.env.AWS_BEARER_TOKEN_BEDROCK = apiKey;
+      bConfig.AWS_BEARER_TOKEN_BEDROCK = apiKey;
+    } else {
+      dLog("BEDROCK: USING_IAM_CREDENTIAL_PAIR");
+      const [accessKeyId, secretAccessKey] = apiKey.split(":");
+      bConfig.credentials = { accessKeyId, secretAccessKey };
+    }
+
+    const model = new ChatBedrockConverse({ ...bConfig, temperature: 0 });
+    dLog(`LLM_INSTANCE_READY: model=${bConfig.model} region=${bConfig.region}`);
+    return model;
+  } catch (err) {
+    log("CRITICAL: LLM_INSTANTIATION_FAILED", err.message);
+    throw err;
+  }
+}
+
+// ── Chat History Builder ──────────────────────────────────────────────────────
+/**
+ * Converts the raw history array (from the frontend) into a clean LangChain
+ * message sequence.
+ * - Last 10 messages max.
+ * - Consecutive same-role messages are merged.
+ * - Array always starts with a HumanMessage.
+ * - Current user message is appended/merged into the final HumanMessage.
+ */
+export function buildChatHistory(rawHistory = [], currentMessageText = "") {
+  const messages = rawHistory.slice(-10).reduce((acc, msg) => {
+    const isHuman   = msg.role === "user" || msg.role === "human";
+    const RoleClass = isHuman ? HumanMessage : AIMessage;
+    const lastMsg   = acc[acc.length - 1];
+
+    if (lastMsg && lastMsg instanceof RoleClass) {
+      lastMsg.content += `\n${msg.content}`;
+    } else {
+      acc.push(new RoleClass(msg.content));
+    }
+    return acc;
+  }, []);
+
+  while (messages.length > 0 && !(messages[0] instanceof HumanMessage)) {
+    messages.shift();
+  }
+
+  const lastMsg = messages[messages.length - 1];
+  if (lastMsg instanceof HumanMessage) {
+    if (!lastMsg.content.includes(currentMessageText)) {
+      lastMsg.content += `\n${currentMessageText}`;
+    }
+  } else {
+    messages.push(new HumanMessage(currentMessageText));
+  }
+
+  return messages;
+}
+
+// ── Output Parser ─────────────────────────────────────────────────────────────
+/**
+ * Extracts a clean response string from agent output.
+ *
+ * createAgent returns: { messages: [...] }  ← reads last message
+ * llm.invoke returns:  AIMessage            ← reads .content directly
+ *
+ * @param {object} output - Agent or LLM raw output.
+ * @returns {string}
+ */
+export function parseAgentOutput(output) {
+  vLog("PARSING_AGENT_OUTPUT:", JSON.stringify(output?.messages?.length ?? output?.content));
+
+  try {
+    // createAgent pattern: output has a messages array.
+    if (output?.messages?.length) {
+      const lastMsg = output.messages[output.messages.length - 1];
+
+      let text = typeof lastMsg.content === "string"
+        ? lastMsg.content
+        : Array.isArray(lastMsg.content)
+          ? lastMsg.content.map(b => b.text || "").join("\n")
+          : "";
+
+      // Collect tool names used during reasoning.
+      const tools = new Set();
+      output.messages.forEach(m => m.tool_calls?.forEach(tc => tools.add(tc.name)));
+
+      const usedTools = tools.size > 0 ? Array.from(tools) : ["None"];
+      dLog(`PARSED: tools_used=[${usedTools}] text="${text.substring(0, 100)}..."`);
+
+      const clean = text.trim().replace(/[\u0000-\u0009\u000B-\u000C\u000E-\u001F\u007F-\u009F]/g, "");
+      return clean || "Agent responded with an empty message.";
+    }
+
+    // Direct llm.invoke pattern: output is an AIMessage.
+    const content = output?.content;
+    if (!content) {
+      dLog("PARSING: EMPTY_OR_NULL_CONTENT");
+      return "I'm sorry, I couldn't process that.";
+    }
+
+    let text = typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map(b => b.text || "").join("\n")
+        : "";
+
+    const clean = text.trim().replace(/[\u0000-\u0009\u000B-\u000C\u000E-\u001F\u007F-\u009F]/g, "");
+    return clean || "Agent responded with an empty message.";
+  } catch (err) {
+    log("PARSING_ERROR:", err.message);
+    return "Error parsing response.";
+  }
+}
