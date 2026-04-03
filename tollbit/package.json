@@ -8,9 +8,15 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "postinstall": "patch-package",
+    "webbuild": "npx expo export -p web",
+    "webdeploy": "npx expo export -p web && eas deploy",
+    "webprod": "npx expo export -p web && eas deploy --prod",
+    "webserve": "npx expo export -p web && npx expo serve"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1021.0",
     "@expo-google-fonts/bungee": "^0.4.1",
     "@expo-google-fonts/exo-2": "^0.4.2",
     "@expo-google-fonts/inter": "^0.4.2",
@@ -21,6 +27,8 @@
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
     "@shopify/flash-list": "^2.3.1",
+    "@smithy/fetch-http-handler": "^5.3.15",
+    "@smithy/node-http-handler": "^4.5.1",
     "@x402/core": "^2.8.0",
     "@x402/evm": "^2.8.0",
     "@x402/fetch": "^2.8.0",

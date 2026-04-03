@@ -37,9 +37,9 @@ const AI_URL = "";
  * Maps UI labels to backend routes, pricing, and diagnostic IDs.
  */
 const TIERS = [
-  { label: "Basic", subLabel: "8B - Answers quickly", route: "/api/basic", price: "$0.001", toolPrice: "$0.003", id: "#101" },
-  { label: "Advanced", subLabel: "17B - Solves complex problems", route: "/api/advance", price: "$0.005", toolPrice: "$0.01", id: "#102" },
-  { label: "Expert", subLabel: "70B - Advanced math and code", route: "/api/expert", price: "$0.01", toolPrice: "$0.02", id: "#103" },
+  { label: "Basic ($0.001)", subLabel: "8B - Answers quickly", route: "/api/basic", price: "$0.001", toolPrice: "$0.003", id: "#101" },
+  { label: "Advanced ($0.005)", subLabel: "17B - Solves complex problems", route: "/api/advance", price: "$0.005", toolPrice: "$0.01", id: "#102" },
+  { label: "Expert ($0.01)", subLabel: "70B - Advanced math and code", route: "/api/expert", price: "$0.01", toolPrice: "$0.02", id: "#103" },
 ];
 
 /**
@@ -69,12 +69,15 @@ export default function AIAppChat() {
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [toolsEnabled, setToolsEnabled] = useState(false);
   const [tick, setTick] = useState(0);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     const interval = setInterval(() => setTick((t) => t + 1), 1000);
     return () => clearInterval(interval);
   }, []);
 
+  // The mounted check is moved to the bottom of the hooks list.
   /**
    * DYNAMIC INPUT LOGIC
    * Measures content height to animate the input box between 1 and 4 lines.
@@ -186,7 +189,7 @@ export default function AIAppChat() {
           try {
             errorData = await res.json();
           } catch (e) {
-            vLog(account, "Failed to parse error JSON (Empty body).");
+            console.warn(`[${account}] Failed to parse error JSON (Empty body).`);
           }
         }
         throw new Error(errorData.error || `Server response error (Status: ${res.status}, ID: ${tier.id})`);
@@ -231,6 +234,12 @@ export default function AIAppChat() {
       setLoading(false);
     }
   }, [message, loading, walletClient, account, tierIndex, context, chatGeneral]);
+
+  // HYDRATION FIX: Safely return empty UI before rendering to prevent client/server mismatches.
+  // This must be placed AFTER all hooks (useState, useRef, useCallback) to obey the Rules of Hooks.
+  if (!mounted) {
+    return <View style={styles.container} />; 
+  }
 
   return (
     <KeyboardAvoidingView
@@ -375,6 +384,7 @@ export default function AIAppChat() {
             {/* HIDDEN MEASURING INPUT: Used to calculate content height for the animation. */}
             <TextInput
               multiline
+              maxLength={2000}
               value={message}
               style={[styles.input, { position: "absolute", opacity: 0, width: "100%", zIndex: -1 }]}
               onContentSizeChange={(e) => {
@@ -392,6 +402,7 @@ export default function AIAppChat() {
               placeholder="Ask Gemini"
               placeholderTextColor="#9AA0A6"
               multiline
+              maxLength={2000}
               value={message}
               showVerticalScrollIndicator={false}
               onChangeText={(text) => setMessage(text)}
@@ -401,7 +412,6 @@ export default function AIAppChat() {
             {/* ACTION BAR (Bottom of Input Box) */}
             <View style={GeminiStyles.inputActionRow}>
               <View style={GeminiStyles.inputLeftActions}>
-                <Ionicons name="add" size={24} color="#E3E3E3" />
                 <Pressable onPress={() => { setShowToolsMenu(prev => !prev); setShowModelMenu(false); }}>
                   <Ionicons
                     name="options-outline"

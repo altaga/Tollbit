@@ -7,13 +7,15 @@
 process.env.LANGCHAIN_TRACING_V2 = "false";
 
 import { ChatBedrockConverse } from "@langchain/aws";
+import { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import { DuckDuckGoSearch } from "@langchain/community/tools/duckduckgo_search";
 import { AIMessage, HumanMessage, SystemMessage } from "@langchain/core/messages";
+import { FetchHttpHandler } from "@smithy/fetch-http-handler";
 
 export { AIMessage, HumanMessage, SystemMessage };
 
 // ── Logging ───────────────────────────────────────────────────────────────────
-const vLog = (...args) => {
+export const vLog = (...args) => {
   if (process.env.VERBOSE_DEBUG === "true") console.log(">> [LLM_INFRA:VERBOSE]", ...args);
 };
 const dLog = (...args) => console.log(">> [LLM_INFRA:DASHBOARD]", ...args);
@@ -25,7 +27,7 @@ const log  = (...args) => console.log(">> [LLM_INFRA]", ...args);
  * Instantiated per-request to avoid shared mutable state.
  */
 export function buildTools() {
-  return [new DuckDuckGoSearch({ maxResults: 3 })];
+  return [new DuckDuckGoSearch({ maxResults: 5 })];
 }
 
 // ── Model Factory ─────────────────────────────────────────────────────────────
@@ -54,7 +56,20 @@ export function getLLM(provider, apiKey, options = {}) {
       bConfig.credentials = { accessKeyId, secretAccessKey };
     }
 
-    const model = new ChatBedrockConverse({ ...bConfig, temperature: 0 });
+    // FORCE HTTP/1.1 VIA FETCH: Prevents the "http2.connect is not implemented"
+    // crash on edge/serverless deployment environments.
+    const clientConfig = {
+      ...bConfig,
+      requestHandler: new FetchHttpHandler(),
+    };
+
+    const client = new BedrockRuntimeClient(clientConfig);
+
+    const model = new ChatBedrockConverse({ 
+      model: bConfig.model, 
+      client: client, 
+      temperature: 0 
+    });
     dLog(`LLM_INSTANCE_READY: model=${bConfig.model} region=${bConfig.region}`);
     return model;
   } catch (err) {
