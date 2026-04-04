@@ -1,6 +1,6 @@
 # Tollbit — Pay-per-call APIs and Intelligence using x402 and OWS
 
-## Turn any API into a monetized endpoint — no API keys, just a wallet.
+### Turn any API into a monetized endpoint — no API keys, just a wallet.
 
 <p align="center">
   <img src="./tollbit/src/assets/logo.png" width="20%" alt="Tollbit Logo">
@@ -55,7 +55,7 @@ execute tasks autonomously
 - **Base Sepolia Faucet:** Onboard users quickly with an intelligent testnet USDC faucet driven by OWS server-side signing.
 - **AI Tooling:** Langchain-powered agents natively browse the web, format responses, and route intelligently to different AWS Bedrock models.
 
----
+<img src="./images/ows.drawio.png" width="100%" alt="OWS Architecture">
 
 ## 🎯 Using the Live App (Walkthrough)
 
