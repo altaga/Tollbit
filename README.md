@@ -12,6 +12,7 @@ Tollbit is a cutting-edge autonomous API monetization layer built entirely aroun
 
 <p align="center">
   <strong><a href="https://tollbit.expo.app">🌐 Live Web DApp</a></strong> | 
+  <strong><a href="Pending...">🎥 Video Demo</a></strong> | 
   <strong><a href="./tollbit/">📱 App Code</a></strong> | 
   <strong><a href="./ows-server/">🛡️ OWS Server Code</a></strong>
 </p>
@@ -64,9 +65,9 @@ You can experience the complete autonomous economy directly in your browser. No 
 
 ### Step 1: Initializing the Session
 
-When you first open the web application, you are greeted by the Geppetto chat interface. Because Tollbit is an entirely zero-account ecosystem, there are no signup screens, usernames, or passwords. Your identity and session are intrinsically tied to your wallet, immediately establishing a seamless connection to our AI models.
+When you first open the web application, you are greeted by the Geppetto chat interface. Because Tollbit is an entirely zero-account ecosystem, there are no signup screens, usernames, or passwords. Your identity and session are intrinsically tied to your wallet, immediately establishing a seamless connection to our AI models. First connect your wallet.
 
-*[Place Image Here: Initial App Load Interface - showing the chat screen devoid of traditional login friction]*
+<img src="./images/s1.png" width="33.32%" alt="Step 1: Initializing">
 
 ### Step 2: Claiming Testnet Gas (USDC Faucet)
 
@@ -77,7 +78,7 @@ If you are visiting for the first time and your wallet lacks the necessary USDC 
 3. **What happens under the hood:** The request hits our backend where the Tollbit OWS Server resolves its hardware-isolated Faucet Wallet. It then signs a live transaction via the `x-api-key` and sends **0.1 USDC (Base Sepolia)** directly to your address. This is performed entirely securely server-side.
 4. Your balance inside the application instantly reflects the drop. You are now fueled to begin the AI economy!
 
-*[Place Image Here: Screenshot of the Faucet Drop action or the instant Balance Update in the top header]*
+<img src="./images/s2.png" width="32%" alt="Step 2: Claiming Testnet Gas"> <img src="./images/s3.png" width="32%" alt="Step 3: Claiming Testnet Gas"> <img src="./images/s4.png" width="32%" alt="Step 4: Claiming Testnet Gas">
 
 ### Step 3: Engaging with the AI (Tiered Pricing)
 
@@ -90,7 +91,7 @@ Tollbit operates an intelligent tiered AI agent called "Geppetto." You have gran
 2. Select whether to enable **Tools / Web Search** via the interface dropdowns.
 3. Hit Send.
 
-*[Place Image Here: Chat input and model selection dropdown]*
+<img src="./images/s5.png" width="32%" alt="Step 5: Engaging with the AI"> <img src="./images/s7.png" width="32%" alt="Step 7: Engaging with the AI">
 
 ### Step 4: The x402 Payment Intercept In Action
 
@@ -100,13 +101,13 @@ When you send a prompt, your request encounters the **x402 Payment Required** pr
 2. **Transaction Signing:** Your local application client handles this standard gracefully, prompting an EVM transaction on Base Sepolia matching the explicit requested parameters.
 3. **Execution Unlocked:** The micro-transaction is verified. Your payload is automatically re-submitted with cryptographic proof, the endpoint unlocks, and the AWS Bedrock environment processes your prompt.
 
-*[Place Image Here: UI loading state showing the "Payment Request" or "Payment Sent" modal]*
+<img src="./images/s9.png" width="100%" alt="Step 8: Engaging with the AI">
 
 ### Step 5: Validating Agent Responses
 
 After the payment mathematically settles, the AI agent's reasoning streams directly into your chat interface. By leveraging blockchain explorers mapped to your transaction history, you can transparently trace the exact Base Sepolia micropayments. The Geppetto economy is therefore self-sustained natively on-chain without any opaque centralized accounting!
 
-*[Place Image Here: Successful AI response with transaction hash / block explorer link visible in the UI]*
+<img src="./images/s10.png" width="32%" alt="Step 8: Engaging with the AI">
 
 ---
 
@@ -136,7 +137,7 @@ For the use case of payments, x402 offers a native way to block computation unti
 
 This dynamic price routing enables us to facilitate variable costs depending on if the user invokes simple logic (`$0.001`) or requests an external Web Search tool (`$0.003`), ensuring the agent always covers its compute costs.
 
-**Code Reference:** [`tollbit/src/app/api/basic+api.js`](./tollbit/src/app/api/basic+api.js)
+The complete technical implementation for this section can be found here: [Code](./tollbit/src/app/api/basic+api.js)
 
 ---
 
@@ -157,6 +158,15 @@ Instead of complex smart contracts, Tollbit uses OWS `policyIds` to cap agent ex
 | `POST` | `/api/wallets/:name/sign` | Agent | Signs a message for a specific chain using the API token. |
 | `POST` | `/api/wallets/:name/sign-transaction` | Agent | Signs a hex-encoded transaction for a specific chain using the API token. |
 
+#### 🛠️ Key Implementation Highlights:
+- **Scoped API Keys:** Uses API tokens as the primary authentication and decryption mechanism for agent-based access.
+```javascript
+// Secure Message Signing via OWS
+const result = signMessage(walletName, chain, message, apiToken);
+```
+
+The complete technical implementation for this section can be found here: [Code](./ows-server/index.js)
+
 ---
 
 ## ⛽ USDC Faucet & OWS Integration
@@ -174,6 +184,19 @@ The faucet operates as a bridge between the user's frontend and the OWS-managed 
     - OWS signs the transaction using the hardware-isolated keys for the `Faucet` wallet.
 4. **Broadcast**: The server receives the signature, assembles the raw transaction, and broadcasts it to **Base Sepolia**.
 
+#### 🛠️ Key Implementation Highlights:
+- **Server-Side Signing:** The faucet requests a cryptographic signature from the OWS server using a managed API key.
+```javascript
+// Requesting signature from OWS Server
+const signResponse = await fetch(`${OWS_BASE_URL}/api/wallets/${FAUCET_WALLET_NAME}/sign-transaction`, {
+  method: "POST",
+  headers: { "x-api-key": FAUCET_API_KEY },
+  body: JSON.stringify({ chain: "evm", txHex }),
+});
+```
+
+The complete technical implementation for this section can be found here: [Code](./tollbit/src/app/api/faucet+api.js)
+
 ---
 
 ## 🤖 AI Agent (Geppetto)
@@ -182,19 +205,37 @@ The Tollbit platform incorporates an AI agent named Geppetto, built using the La
 
 ### Agent Setup and Tools
 
-Geppetto utilizes specialized tools injected directly into AWS Bedrock conversational flows.
-- **`duckduckgo_search`**: Facilitates real-time external data scraping when factual references are required.
-- **`get_llm_factory`**: Bootstraps the bedrock environment with Tollbit logic.
+Geppetto utilizes specialized tools injected directly into AWS Bedrock conversational flows to expand its capabilities.
+- **`weather_tool`**: Provides real-time weather data and forecasts for specified locations.
+<p align="center"><img src="./images/s13.png" width="33%" alt="Weather Tool"></p>
 
-**Code Reference:** [`tollbit/src/core/llm.js`](./tollbit/src/core/llm.js)
+- **`duckduckgo_search`**: Facilitates real-time external data scraping when factual references and internet browsing are required.
+<p align="center"><img src="./images/s14.png" width="33%" alt="DuckDuckGo Search"></p>
+
+- **`finance_tool`**: Fetches up-to-date market data, stock prices, and financial technical analysis.
+<p align="center"><img src="./images/s15.png" width="33%" alt="Finance Tool"></p>
+
+The complete technical implementation for this section can be found here: [Code](./tollbit/src/core/llm.js)
 
 ### Special Method: Payment Protocol Pre-Flight
 
-To ensure full transparency into the x402 payment lifecycle and to protect against unbilled AI generations, Tollbit implements a custom telemetry middleware. This wrapper resolves unique `Trace-Ids` and formats edge-case node crashes into unified 401 client signals.
+To ensure full transparency into the x402 payment lifecycle and proactively protect against unbilled AI generations, Tollbit implements a robust custom telemetry middleware. This wrapper dynamically resolves unique `Trace-Ids`, intercepts edge-case node crashes or provider timeouts, and gracefully formats them into unified 401 client signals for the wallet extension.
 
-By wrapping all agent generation inside `productionPaymentMiddleware`, we guarantee zero revenue leakage while maintaining verbose system dashboard integrations.
+#### 🛠️ Key Implementation Highlights:
+- **Trace-ID Resolution:** Ensures log correlation across asynchronous payment tiers.
+```javascript
+const traceId = c.req.header("X-Geppetto-Trace-Id") || crypto.randomUUID();
+c.header("X-Geppetto-Trace-Id", traceId);
+```
+- **Error Hardening:** Automatically detects cold starts and provides retry hints to the client.
+```javascript
+const isInitError = err.message.includes("initialize");
+return c.json({ error: clientMsg, traceId, retry: isInitError }, 401);
+```
 
-**Code Reference:** [`tollbit/src/core/middleware.js`](./tollbit/src/core/middleware.js)
+By wrapping all agent generation inside `productionPaymentMiddleware`, we guarantee zero revenue leakage, ensure exact metering of token usage, and maintain highly verbose system dashboard integrations for complete observability.
+
+The complete technical implementation for this section can be found here: [Code](./tollbit/src/core/middleware.js)
 
 ---
 
