@@ -43,7 +43,8 @@ const agentWithTools = createAgent({
   systemPrompt:
     SYSTEM_PROMPT +
     `\n\n[TOOL DIRECTIVE]\nTools are ACTIVE. ` +
-    `Use get_weather_data for weather queries, duckduckgo-search for factual/news questions, and get_stock_quote for financial/stock data. ` +
+    `Check the registered tools and use them for weather, real-time news, or financial/stock data. ` +
+    `Do NOT output function signatures. Use the native tool call interface. ` +
     `Do NOT answer from memory — search first, then synthesize.`,
 });
 

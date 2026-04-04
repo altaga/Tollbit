@@ -1,4 +1,6 @@
-import yahooFinance from 'yahoo-finance2';
+import YahooFinance from 'yahoo-finance2';
+const yahooFinance = new YahooFinance();
+
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 
@@ -8,9 +10,12 @@ import { z } from "zod";
  */
 export const financeTool = tool(
   async ({ symbol }) => {
+    // Sanitize symbol: Llama 3 70B sometimes injects quotes or spaces (e.g. '"NVDA"' or 'NVDA ')
+    const cleanSymbol = String(symbol).replace(/['" ]/g, '').toUpperCase();
+    console.log(`>> [FINANCE_TOOL] Invoked with RAW symbol = "${symbol}" -> CLEANED to = "${cleanSymbol}"`);
     try {
       // 1. Fetch Quote
-      const result = await yahooFinance.quote(symbol);
+      const result = await yahooFinance.quote(cleanSymbol);
       
       if (!result) return `Could not find financial data for: ${symbol}`;
       
@@ -41,6 +46,7 @@ export const financeTool = tool(
           rawSummary: `${longName} (${ticker}): ${regularMarketPrice} ${currency} (${regularMarketChangePercent?.toFixed(2)}%)`
       });
     } catch (err) {
+      console.log(`>> [FINANCE_TOOL] Error: ${err.message}`);
       return `Error fetching finance data for ${symbol}: ${err.message}`;
     }
   },
