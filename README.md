@@ -1,10 +1,14 @@
-# 🪙 Tollbit
+# Tollbit — Pay-per-call APIs using HTTP 402
+
+## Turn any API into a monetized endpoint — no API keys, just a wallet.
 
 <p align="center">
   <img src="./tollbit/src/assets/logo.png" width="20%" alt="Tollbit Logo">
 </p>
 
-Tollbit is a cutting-edge autonomous API monetization layer built entirely around the [Open Wallet Standard (OWS)](https://openwalletstandard.org/) and the [x402 payment protocol](https://x402.dev/). It combines an autonomous AI agent system with local-first, policy-gated wallet storage. By bridging foundation models with decentralized micropayments, Tollbit unlocks zero-account access, putting highly-capable AI bots behind seamless pay-per-call endpoints.
+Tollbit is a cutting-edge autonomous API monetization layer built entirely around the [Open Wallet Standard (OWS)](https://openwalletstandard.org/) and the [x402 payment protocol](https://x402.dev/). It combines an autonomous AI agent system with local-first, policy-gated wallet storage. By bridging foundation models with decentralized micropayments, Tollbit unlocks zero-account access, putting highly-capable Agents behind seamless pay-per-call endpoints.
+
+
 
 <p align="center">
   <strong><a href="https://tollbit.expo.app">🌐 Live Web DApp</a></strong> | 
@@ -13,6 +17,34 @@ Tollbit is a cutting-edge autonomous API monetization layer built entirely aroun
 </p>
 
 ---
+## 🧠 Problem
+
+Using APIs today means:
+
+accounts
+API keys
+billing setup
+
+This creates friction — especially for AI agents that need to act autonomously.
+
+## 💡 Solution
+
+Tollbit replaces API keys with micropayments using HTTP 402 (Payment Required).
+
+Instead of authenticating with credentials, users simply pay per request.
+
+## 🚀 Why this matters
+
+Tollbit enables a new model for the internet:
+
+Payment as access control
+
+This unlocks the agent economy, where AI systems can:
+
+discover services
+pay dynamically
+execute tasks autonomously
+
 
 ## ✨ Key Features
 
