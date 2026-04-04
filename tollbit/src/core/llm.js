@@ -11,6 +11,8 @@ import { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import { DuckDuckGoSearch } from "@langchain/community/tools/duckduckgo_search";
 import { AIMessage, HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { FetchHttpHandler } from "@smithy/fetch-http-handler";
+import { tool } from "@langchain/core/tools";
+import { z } from "zod";
 
 export { AIMessage, HumanMessage, SystemMessage };
 
@@ -23,11 +25,49 @@ const log  = (...args) => console.log(">> [LLM_INFRA]", ...args);
 
 // ── Tool Registry ─────────────────────────────────────────────────────────────
 /**
+ * 🌦️ WEATHER TOOL (Open-Meteo)
+ * Fetches real-time weather data for a given location using free/open APIs.
+ */
+const weatherTool = tool(
+  async ({ location }) => {
+    try {
+      // 1. Geocoding: Convert location name to lat/long
+      const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(location)}&count=1&language=en&format=json`);
+      const geoData = await geoRes.json();
+      
+      if (!geoData.results?.length) return `Could not find location: ${location}`;
+      
+      const { latitude, longitude, name, country } = geoData.results[0];
+      
+      // 2. Weather: Fetch current conditions
+      const weatherRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`);
+      const weatherData = await weatherRes.json();
+      
+      const { temperature, windspeed, weathercode } = weatherData.current_weather;
+      
+      return `Current weather in ${name}, ${country}: ${temperature}°C, Wind Speed: ${windspeed} km/h (Code: ${weathercode})`;
+    } catch (err) {
+      return `Error fetching weather: ${err.message}`;
+    }
+  },
+  {
+    name: "get_weather_data",
+    description: "Get the current weather (temperature, wind, etc.) for a specific city or location name.",
+    schema: z.object({
+      location: z.string().describe("The name of the city/location to check weather for."),
+    }),
+  }
+);
+
+/**
  * Returns the available LangChain tools.
  * Instantiated per-request to avoid shared mutable state.
  */
 export function buildTools() {
-  return [new DuckDuckGoSearch({ maxResults: 5 })];
+  return [
+    new DuckDuckGoSearch({ maxResults: 5 }),
+    weatherTool
+  ];
 }
 
 // ── Model Factory ─────────────────────────────────────────────────────────────
@@ -42,8 +82,8 @@ export function getLLM(provider, apiKey, options = {}) {
     if (provider !== "Bedrock") throw new Error(`Provider "${provider}" is not supported.`);
 
     const bConfig = {
-      region: options.region || "us-east-1",
-      model:  options.modelName || "us.amazon.nova-2-lite-v1:0",
+      region: options.region,
+      model:  options.modelName
     };
 
     if (!apiKey || !apiKey.includes(":")) {
@@ -56,8 +96,6 @@ export function getLLM(provider, apiKey, options = {}) {
       bConfig.credentials = { accessKeyId, secretAccessKey };
     }
 
-    // FORCE HTTP/1.1 VIA FETCH: Prevents the "http2.connect is not implemented"
-    // crash on edge/serverless deployment environments.
     const clientConfig = {
       ...bConfig,
       requestHandler: new FetchHttpHandler(),

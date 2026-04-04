@@ -26,6 +26,7 @@ import {
   createWalletClient,
   custom,
   formatEther,
+  formatUnits,
 } from "viem";
 
 import { baseSepolia } from "viem/chains";
@@ -37,6 +38,7 @@ export const WalletProvider = ({ children }) => {
   // --- CORE STATE ---
   const [account, setAccount] = useState(null);
   const [balance, setBalance] = useState(null);
+  const [usdcBalance, setUsdcBalance] = useState("0.00");
   const [status, setStatus] = useState("loading"); // loading | connected | disconnected
   const [error, setError] = useState(null);
   const [txLoading, setTxLoading] = useState(false);
@@ -73,6 +75,7 @@ export const WalletProvider = ({ children }) => {
   const disconnect = useCallback(() => {
     setAccount(null);
     setBalance(null);
+    setUsdcBalance("0.00");
     deleteCookie(COOKIE_NAME);
     setStatus("disconnected");
   }, []);
@@ -84,12 +87,24 @@ export const WalletProvider = ({ children }) => {
     if (!walletAddress || !client) return;
 
     try {
+      // 1. Fetch Native ETH Balance
       const balanceWei = await client.getBalance({
         address: walletAddress,
       });
 
+      // 2. Fetch USDC Balance (Base Sepolia)
+      const USDC_ADDRESS = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
+      const usdcRaw = await client.readContract({
+        address: USDC_ADDRESS,
+        abi: [{ name: 'balanceOf', type: 'function', inputs: [{ name: 'account', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] }],
+        functionName: 'balanceOf',
+        args: [walletAddress]
+      });
+
       setAccount(walletAddress);
       setBalance(formatEther(balanceWei)); // Convert Wei to human-readable Ether.
+      setUsdcBalance(formatUnits(usdcRaw, 6)); // USDC has 6 decimals.
+      
       setCookie(COOKIE_NAME, walletAddress, 7); // Persist session for 7 days.
       setStatus("connected");
     } catch (err) {
@@ -245,6 +260,7 @@ export const WalletProvider = ({ children }) => {
     () => ({
       account,
       balance,
+      usdcBalance,
       status,
       error,
       txLoading,
@@ -254,7 +270,7 @@ export const WalletProvider = ({ children }) => {
       disconnect,
       sendTransaction,
     }),
-    [account, balance, status, error, txLoading],
+    [account, balance, usdcBalance, status, error, txLoading],
   );
 
   return (

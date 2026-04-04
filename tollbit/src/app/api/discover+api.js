@@ -1,5 +1,5 @@
 /**
- * 🗺️ GEPPETTO LABS - RESOURCE DISCOVERY API
+ * 🗺️ GEPPETTO LABS - RESOURCE DISCOVER API
  * 
  * This endpoint provides a machine-readable map of available agent resources.
  * It identifies the x402 payment tiers, model providers, and idempotency status 
@@ -15,16 +15,16 @@ const app = new Hono();
  */
 const vLog = (...args) => {
   if (process.env.VERBOSE_DEBUG === 'true') {
-    console.log(">> [DISCOVERY_API:VERBOSE]", ...args);
+    console.log(">> [DISCOVER_API:VERBOSE]", ...args);
   }
 };
 
 /**
- * GET /api/discovery/resources: Returns the registered resource catalog.
+ * GET /api/discover: Returns the registered resource catalog.
  * Follows the x402-standard resource discovery format.
  */
-app.get("/api/discovery/resources", (c) => {
-  vLog("DISCOVERY_REQUEST: Incoming request for available resources.");
+app.get("/api/discover", (c) => {
+  vLog("DISCOVER_REQUEST: Incoming request for available resources.");
 
   return c.json({
     x402Version: 2,
@@ -33,27 +33,27 @@ app.get("/api/discovery/resources", (c) => {
         resource: "/api/basic",
         type: "http",
         metadata: {
-          provider: "Geppetto Labs",
+          provider: "Tollbit Labs",
           model: "Basic-8B",
-          isIdempotent: true,
+          isIdempotent: false,
         },
       },
       {
         resource: "/api/advance",
         type: "http",
         metadata: {
-          provider: "Geppetto Labs",
+          provider: "Tollbit Labs",
           model: "Advance-17B",
-          isIdempotent: true,
+          isIdempotent: false,
         },
       },
       {
         resource: "/api/expert",
         type: "http",
         metadata: {
-          provider: "Geppetto Labs",
+          provider: "Tollbit Labs",
           model: "Expert-70B",
-          isIdempotent: true,
+          isIdempotent: false,
         },
       },
     ],

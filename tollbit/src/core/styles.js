@@ -240,6 +240,50 @@ export const GeminiStyles = StyleSheet.create({
     backgroundColor: "transparent",
     zIndex: 999,
   },
+
+  // Receipt Styles
+  receiptContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(16, 185, 129, 0.1)",
+    borderLeftWidth: 3,
+    borderLeftColor: "#10B981",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginBottom: 12,
+    gap: 8,
+  },
+  receiptText: {
+    color: "#D1D5DB",
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    letterSpacing: 0.2,
+  },
+
+  // Subheader: Session Spend (Fixed Height Below Header)
+  subHeader: {
+    height: 48,
+    backgroundColor: "#131314",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.05)",
+  },
+  sessionSpendLabel: {
+    color: "#9AA0A6",
+    fontSize: 10,
+    fontFamily: "Inter_400Regular",
+    textTransform: "uppercase",
+    letterSpacing: 1,
+  },
+  sessionSpendAmount: {
+    color: "#ffffffff",
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+  },
 });
 
 // Wallet Button Styles (Core)
@@ -369,6 +413,44 @@ export const WalletButtonHeaderStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     fontFamily: "Inter_700Bold",
+  },
+  faucetButton: {
+    backgroundColor: "#DFFF00", // Neon Chartreuse
+    borderColor: "#000000",
+    borderWidth: 1.5,
+    borderRadius: 9999, // Pill-shape
+    marginRight: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    // THE HARD SHADOW (Brutalist style)
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000000",
+        shadowOffset: { width: 3, height: 3 },
+        shadowOpacity: 1,
+        shadowRadius: 0,
+      },
+      android: { elevation: 4 },
+      web: { boxShadow: "3px 3px 0px #000000" },
+    }),
+  },
+  faucetButtonText: {
+    color: "#000000",
+    fontSize: 9,
+    fontWeight: "900",
+    fontFamily: "Inter_700Bold",
+    textTransform: "uppercase",
+    letterSpacing: 1.5,
+  },
+  faucetButtonDisabled: {
+    backgroundColor: "rgba(223, 255, 0, 0.3)",
+    borderColor: "rgba(0, 0, 0, 0.3)",
+    opacity: 0.7,
+    // Remove shadow for disabled state
+    ...Platform.select({
+      ios: { shadowOpacity: 0 },
+      web: { boxShadow: "none" },
+    }),
   },
 });
 

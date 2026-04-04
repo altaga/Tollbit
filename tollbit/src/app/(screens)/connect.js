@@ -36,9 +36,9 @@ export default function Connect() {
         {/* HEADER SECTION: Branding and Product Identity */}
         <View style={styles.headerContainer}>
           <Text style={styles.brandName}>Tollbit</Text>
-          <Text style={styles.headline}>Secure AI Gateway</Text>
+          <Text style={styles.headline}>Pay-per-call AI & APIs</Text>
           <Text style={styles.subheadline}>
-            High-end agents powered by OWS
+            No API keys. No subscriptions. Just pay and call.
           </Text>
         </View>
 
@@ -50,7 +50,7 @@ export default function Connect() {
         {/* FOOTER SECTION: Protocol and technology badges */}
         <View style={styles.footerContainer}>
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>POWERED BY X402 PROTOCOL</Text>
+            <Text style={styles.badgeText}>POWERED BY X402 AND OWS</Text>
           </View>
         </View>
       </View>
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   },
   brandName: {
     color: "#6366F1", // Indigo Accent
-    fontSize: 16,
+    fontSize: 30,
     fontFamily: "Inter_700Bold",
     letterSpacing: 2,
     textTransform: "uppercase",
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
   },
   headline: {
     color: "#FFFFFF",
-    fontSize: 28,
+    fontSize: 22,
     fontFamily: "Inter_700Bold",
     textAlign: "center",
     marginBottom: 8,

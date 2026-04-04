@@ -67,7 +67,9 @@ export default function AIAppChat() {
   const [tierIndex, setTierIndex] = useState(0);
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
-  const [toolsEnabled, setToolsEnabled] = useState(false);
+  const [searchEnabled, setSearchEnabled] = useState(false);
+  const [weatherEnabled, setWeatherEnabled] = useState(false);
+  const toolsEnabled = searchEnabled || weatherEnabled;
   const [tick, setTick] = useState(0);
   const [mounted, setMounted] = useState(false);
 
@@ -97,6 +99,18 @@ export default function AIAppChat() {
 
   const chatGeneral = context.value.chatGeneral || [];
   const showHero = chatGeneral.length === 0;
+  /**
+   * SESSION SPEND CALCULATION
+   * Aggregates all receipts from the current chat context.
+   */
+  const totalSpend = chatGeneral.reduce((acc, msg) => {
+    if (msg.receipt) {
+      const val = parseFloat(msg.receipt.replace("$", ""));
+      return acc + (isNaN(val) ? 0 : val);
+    }
+    return acc;
+  }, 0);
+  const formattedSpend = `$${totalSpend.toFixed(3)}`;
 
   /**
    * MESSAGE PROCESSING ENGINE
@@ -105,7 +119,7 @@ export default function AIAppChat() {
   const sendMessage = useCallback(async (msgOverride) => {
     const activeMsg = msgOverride || message;
     if (!activeMsg.trim() || loading) return;
-    
+
     // GUARD: Wallet connection requirement.
     if (!walletClient || !account) {
       Toast.warn("Please connect your wallet first");
@@ -164,16 +178,20 @@ export default function AIAppChat() {
 
       const res = await fetchWithPay(`${AI_URL}${tier.route}`, {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           "X-Geppetto-Trace-Id": traceId,
-          "X-Tools-Enabled": toolsEnabled ? "true" : "false"
+          "X-Tools-Enabled": toolsEnabled ? "true" : "false",
+          "X-Search-Enabled": searchEnabled ? "true" : "false",
+          "X-Weather-Enabled": weatherEnabled ? "true" : "false"
         },
         body: JSON.stringify({
           message: userMsg,
           history,
           clientTime: new Date().toLocaleString(),
           toolsEnabled,
+          searchEnabled,
+          weatherEnabled,
           context: { thread_id: account },
         }),
       });
@@ -197,7 +215,7 @@ export default function AIAppChat() {
 
       // Safe body parsing for success
       const data = await res.json().catch(() => ({}));
-      
+
       // PERSISTENCE: Append the AI response on top of newUserChat (which already has the user's message).
       // DO NOT use context.value.chatGeneral here — it's a stale closure from before the user message was added.
       await context.setValueAsync({
@@ -207,7 +225,8 @@ export default function AIAppChat() {
             message: data.message?.replace(/^\n+/, "") || "Geppetto did not provide a response.",
             type: "system",
             time: Date.now(),
-            traceId: data.traceId || traceId
+            traceId: data.traceId || traceId,
+            receipt: toolsEnabled ? tier.toolPrice : tier.price
           },
         ],
       });
@@ -215,9 +234,10 @@ export default function AIAppChat() {
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
     } catch (err) {
       console.error("Chat Error:", err);
-      // ERROR HANDLING: Standardize error display with Tier-specific IDs.
-      const errorMessage = err.message.includes("ID:") ? err.message : `Network or payment error. Ensure you are on Base Sepolia. (ID: ${tier.id})`;
-      
+      // ERROR HANDLING: Standardize error display with Tier-specific price info.
+      const currentPrice = toolsEnabled ? tier.toolPrice : tier.price;
+      const errorMessage = err.message.includes("ID:") ? err.message : `Payment required — this request costs ${currentPrice} (ID: ${tier.id})`;
+
       Toast.error(errorMessage);
 
       context.setValue({
@@ -233,12 +253,12 @@ export default function AIAppChat() {
     } finally {
       setLoading(false);
     }
-  }, [message, loading, walletClient, account, tierIndex, context, chatGeneral]);
+  }, [message, loading, walletClient, account, tierIndex, context, chatGeneral, searchEnabled, weatherEnabled]);
 
   // HYDRATION FIX: Safely return empty UI before rendering to prevent client/server mismatches.
   // This must be placed AFTER all hooks (useState, useRef, useCallback) to obey the Rules of Hooks.
   if (!mounted) {
-    return <View style={styles.container} />; 
+    return <View style={styles.container} />;
   }
 
   return (
@@ -247,6 +267,14 @@ export default function AIAppChat() {
       style={styles.container}
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
+      {/* SUB-HEADER: SESSION SPEND (Fixed Height) */}
+      {!showHero && (
+        <View style={GeminiStyles.subHeader}>
+          <Text style={GeminiStyles.sessionSpendLabel}>Current Session Spend</Text>
+          <Text style={GeminiStyles.sessionSpendAmount}>{formattedSpend} USDC</Text>
+        </View>
+      )}
+
       {/* TOOLS MENU (Overlay) */}
       {showToolsMenu && (
         <>
@@ -256,26 +284,53 @@ export default function AIAppChat() {
           />
           <View style={[GeminiStyles.toolsMenuContainer, { paddingVertical: 8 }]}>
             <Text style={[GeminiStyles.modelItemSub, { paddingHorizontal: 16, paddingBottom: 8, color: '#9AA0A6', letterSpacing: 1, textTransform: 'uppercase', fontSize: 10 }]}>Agent Tools</Text>
+            
+            {/* WEB SEARCH TOOL */}
             <Pressable
-              style={[GeminiStyles.modelMenuItem, toolsEnabled && GeminiStyles.modelMenuItemActive]}
-              onPress={() => setToolsEnabled(prev => !prev)}
+              style={[GeminiStyles.modelMenuItem, searchEnabled && GeminiStyles.modelMenuItemActive]}
+              onPress={() => setSearchEnabled(prev => !prev)}
             >
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Ionicons name="globe-outline" size={16} color={toolsEnabled ? "#6366F1" : "#E3E3E3"} />
-                  <Text style={[GeminiStyles.modelItemTitle, toolsEnabled && { color: '#6366F1' }]}>Web Search</Text>
+                  <Ionicons name="globe-outline" size={16} color={searchEnabled ? "#6366F1" : "#E3E3E3"} />
+                  <Text style={[GeminiStyles.modelItemTitle, searchEnabled && { color: '#6366F1' }]}>Web Search</Text>
                 </View>
                 <Text style={GeminiStyles.modelItemSub}>
-                  DuckDuckGo · {toolsEnabled ? TIERS[tierIndex].toolPrice : TIERS[tierIndex].price} → {TIERS[tierIndex].toolPrice} when active
+                  DuckDuckGo · {searchEnabled ? TIERS[tierIndex].toolPrice : TIERS[tierIndex].price}
                 </Text>
               </View>
               <View style={[
                 { width: 36, height: 20, borderRadius: 10, justifyContent: 'center', paddingHorizontal: 2 },
-                { backgroundColor: toolsEnabled ? '#6366F1' : '#3A3A3A' }
+                { backgroundColor: searchEnabled ? '#6366F1' : '#3A3A3A' }
               ]}>
                 <View style={[
                   { width: 16, height: 16, borderRadius: 8, backgroundColor: '#fff' },
-                  { transform: [{ translateX: toolsEnabled ? 16 : 0 }] }
+                  { transform: [{ translateX: searchEnabled ? 16 : 0 }] }
+                ]} />
+              </View>
+            </Pressable>
+
+            {/* WEATHER TOOL */}
+            <Pressable
+              style={[GeminiStyles.modelMenuItem, weatherEnabled && GeminiStyles.modelMenuItemActive]}
+              onPress={() => setWeatherEnabled(prev => !prev)}
+            >
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Ionicons name="sunny-outline" size={16} color={weatherEnabled ? "#6366F1" : "#E3E3E3"} />
+                  <Text style={[GeminiStyles.modelItemTitle, weatherEnabled && { color: '#6366F1' }]}>Weather</Text>
+                </View>
+                <Text style={GeminiStyles.modelItemSub}>
+                  Open-Meteo · {weatherEnabled ? TIERS[tierIndex].toolPrice : TIERS[tierIndex].price}
+                </Text>
+              </View>
+              <View style={[
+                { width: 36, height: 20, borderRadius: 10, justifyContent: 'center', paddingHorizontal: 2 },
+                { backgroundColor: weatherEnabled ? '#6366F1' : '#3A3A3A' }
+              ]}>
+                <View style={[
+                  { width: 16, height: 16, borderRadius: 8, backgroundColor: '#fff' },
+                  { transform: [{ translateX: weatherEnabled ? 16 : 0 }] }
                 ]} />
               </View>
             </Pressable>
@@ -286,9 +341,9 @@ export default function AIAppChat() {
       {/* MODEL SELECTION MENU (Overlay) */}
       {showModelMenu && (
         <>
-          <Pressable 
-            style={GeminiStyles.modelMenuOverlay} 
-            onPress={() => setShowModelMenu(false)} 
+          <Pressable
+            style={GeminiStyles.modelMenuOverlay}
+            onPress={() => setShowModelMenu(false)}
           />
           <View style={GeminiStyles.modelMenuContainer}>
             {TIERS.map((tier, idx) => (
@@ -319,7 +374,7 @@ export default function AIAppChat() {
       {/* CHAT MESSAGES / HERO VIEW */}
       <View style={{ flex: 1, width: "100%" }}>
         {showHero ? (
-          <ScrollView 
+          <ScrollView
             contentContainerStyle={{ paddingBottom: 100 }}
             showsVerticalScrollIndicator={false}
           >
@@ -329,8 +384,8 @@ export default function AIAppChat() {
             </View>
             <View style={GeminiStyles.suggestionsList}>
               {SUGGESTIONS.map((item, idx) => (
-                <Pressable 
-                  key={idx} 
+                <Pressable
+                  key={idx}
                   style={GeminiStyles.suggestionChip}
                   onPress={() => sendMessage(item.text)}
                 >
@@ -359,6 +414,15 @@ export default function AIAppChat() {
                     </LinearGradient>
                   ) : (
                     <View style={[styles.bubble, styles.systemBubble]}>
+                      {item.receipt && (
+                        <View style={GeminiStyles.receiptContainer}>
+                          <Ionicons name="checkmark-circle" size={14} color="#10B981" />
+                          <Text style={GeminiStyles.receiptText}>
+                            Payment successful · <Text style={{ color: '#fff', fontWeight: 'bold' }}>{item.receipt}</Text> received · Response Unlocked
+                          </Text>
+                        </View>
+                      )}
+                      
                       <Text style={[styles.messageText, { color: "white" }]}>{item.message}</Text>
                     </View>
                   )}
@@ -396,10 +460,10 @@ export default function AIAppChat() {
               pointerEvents="none"
               tabIndex={-1}
             />
-            
+
             {/* VISIBLE ANIMATED INPUT */}
             <AnimatedTextInput
-              placeholder="Ask Gemini"
+              placeholder="Ask Geppetto"
               placeholderTextColor="#9AA0A6"
               multiline
               maxLength={2000}
@@ -408,7 +472,7 @@ export default function AIAppChat() {
               onChangeText={(text) => setMessage(text)}
               style={[styles.input, { height: animatedHeight }]}
             />
-            
+
             {/* ACTION BAR (Bottom of Input Box) */}
             <View style={GeminiStyles.inputActionRow}>
               <View style={GeminiStyles.inputLeftActions}>
@@ -423,18 +487,18 @@ export default function AIAppChat() {
 
               <View style={GeminiStyles.inputRightActions}>
                 {/* TIER PICKER TRIGGER */}
-                <Pressable 
+                <Pressable
                   style={GeminiStyles.modelSelector}
                   onPress={() => { setShowModelMenu(prev => !prev); setShowToolsMenu(false); }}
                 >
                   <Text style={GeminiStyles.modelText}>{TIERS[tierIndex].label}</Text>
                   <Ionicons name="chevron-down" size={14} color="#9AA0A6" />
                 </Pressable>
-                
+
                 {loading ? (
                   <ActivityIndicator color="#FFFFFF" size="small" />
                 ) : (
-                  <Pressable 
+                  <Pressable
                     onPress={() => sendMessage()}
                     disabled={!message.trim() || loading}
                     style={{ opacity: message.trim() ? 1 : 0.3 }}
@@ -452,8 +516,8 @@ export default function AIAppChat() {
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
+  container: {
+    flex: 1,
     backgroundColor: "#131314",
     // CROSS-PLATFORM: Hide Scrollbars on Web browsers.
     ...Platform.select({
@@ -472,13 +536,13 @@ const styles = StyleSheet.create({
   systemBubble: { backgroundColor: "#1E1F20", borderBottomLeftRadius: 4, overflow: "hidden" },
   messageText: { fontSize: 16, lineHeight: 24, fontFamily: "Inter_400Regular", color: "white", flexShrink: 1, flexWrap: "wrap" },
   timestamp: { fontSize: 10, color: "#9AA0A6", marginTop: 4, fontFamily: "Inter_400Regular" },
-  input: { 
-    color: "white", 
-    fontSize: 16, 
+  input: {
+    color: "white",
+    fontSize: 16,
     lineHeight: 24,
-    paddingHorizontal: 12, 
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    fontFamily: "Inter_400Regular", 
+    fontFamily: "Inter_400Regular",
     textAlignVertical: "top",
     borderWidth: 0,
     outlineStyle: "none",

@@ -48,7 +48,6 @@ For the use case of payments, x402 offers a native way to block computation unti
     const selectPayment = async (c, next) => {
       if (!paymentCheckStandard) {
         globalAgentAddress = await getAgentAddress("Agent-1");
-        
         paymentCheckStandard = productionPaymentMiddleware({
           "POST /api/basic": {
             accepts: [{ scheme: "exact", price: "$0.001", network: "eip155:84532", payTo: globalAgentAddress }],
@@ -73,75 +72,45 @@ For the use case of payments, x402 offers a native way to block computation unti
     };
     ```
 
+Code Reference: [CODE](./tollbit/src/app/api/basic+api.js)
+
 Making an endpoint paid on Tollbit is straightforward. This dynamic price routing enables us to facilitate variable costs depending on if the user invokes simple logic ($0.001) or requests an external Web Search tool ($0.003), ensuring the agent always covers its compute costs.
 
 <hr>
 
-### Spending Policies:
+## 🛠️ OWS Server API Specification
 
-Instead of creating a custom token allowance smart contract, we lean heavily into the OWS architecture to cap agent expenditures. 
+The `ows-server` is a reference implementation of the Open Wallet Standard (OWS). It acts as a secure, local-first vault that isolates the master secret while providing policy-gated access to AI agents.
 
-Our OWS Management server isolates the user's master secret and limits exposure by creating restricted API keys tied to `policyIds`. This prevents runaway AI loops from draining the master wallet limitlessly.
+### 🔐 Security & Spending Policies
+Instead of complex smart contracts, Tollbit uses OWS `policyIds` to cap agent expenditures. This prevents runaway AI loops from draining wallets by issuing scoped API keys with strict daily spend limits and chain allowlists.
 
-  - Issuing scoped Identity Credentials securely.
+### 🔑 Authentication
+1.  **Admin (x-admin-key)**: Used for wallet creation and API key management.
+2.  **Agent (x-api-key)**: Scoped tokens used by the agent for signing operations.
 
-    ```javascript
-    // ==========================================
-    // Create an API key for a wallet (Admin Only)
-    // ==========================================
-    app.post("/api/wallets/:name/api-keys", requireAdminKey, (req, res) => {
-      const { name } = req.params;
-      const { keyName, passphrase = "", policyIds = [] } = req.body;
+### 🚀 Core Endpoints
 
-      try {
-        // This creates a scoped credential that allows the agent to act on behalf 
-        // of the wallet, subject to the policyIds (e.g., daily spend limits).
-        const apiKey = createApiKey(keyName, [name], policyIds, passphrase);
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/wallets` | Admin | Initializes a new OWS-compatible wallet. |
+| `POST` | `/api/wallets/:name/api-keys` | Admin | Generates a policy-gated API token for an agent. |
+| `POST` | `/api/wallets/:name/sign` | Agent | Signs a message for a specific chain using the API token. |
 
-        res.status(201).json({
-          message: "API Key created. SAVE THE TOKEN NOW.",
-          apiKey: apiKey,
-        });
-      } catch (error) {
-        res.status(500).json({ error: error.message });
-      }
-    });
-    ```
+#### Example: Issuing Policy-Gated Keys
+```javascript
+// Creates a restricted credential for the agent subject to policy rules.
+const apiKey = createApiKey(keyName, [name], policyIds, passphrase);
+```
 
-This policy-based API design guarantees that whenever Geppetto engages downstream services, it is constrained strictly by predefined rules, mitigating economic risk.
+#### Example: Secure Agent Signing
+```javascript
+// Bridge between standard services and cryptographic proofs.
+// The private key remains hidden; the API token authorizes the signature.
+const result = signMessage(name, chain, message, apiToken);
+```
 
-## OWS Identity / Cryptographic Signing
-
-Tollbit acts as an identity provider by signing HTTP payloads seamlessly, acting as the bridge between standard backend services and cryptographic authentication.
-
-  - The signing functionality hides the private key, only utilizing the scoped API key for validation, allowing agents to authenticate securely.
-
-    ```javascript
-    // Consume a wallet with an API key (Agent Endpoint)
-    app.post("/api/wallets/:name/sign", (req, res) => {
-      const { name } = req.params;
-      const { chain, message } = req.body;
-      const apiToken = req.headers["x-api-key"];
-
-      if (!apiToken) {
-        return res.status(401).json({ error: "Unauthorized." });
-      }
-
-      try {
-        // The API token acts as the authentication and decryption mechanism
-        const result = signMessage(name, chain, message, apiToken);
-
-        res.status(200).json({
-          message: "Message signed successfully via API Key",
-          result: result, // Contains { signature, recoveryId }
-        });
-      } catch (error) {
-        res.status(403).json({ error: `Signing failed. ${error.message}` });
-      }
-    });
-    ```
-
-<hr>
+---
 
 ## 🤖 AI Agent (Geppetto):
 
@@ -171,15 +140,12 @@ Geppetto utilizes specialized tools injected directly into AWS Bedrock conversat
   - **`get_llm_factory`**: Bootstraps the bedrock environment with Tollbit logic.
 
     ```javascript
-    // ── Model Factory ─────────────────────────────────────────────────────────────
     export function getLLM(provider, apiKey, options = {}) {
       const bConfig = {
-        region: options.region || "us-east-1",
-        model:  options.modelName || "us.amazon.nova-2-lite-v1:0",
+        region: options.region,
+        model:  options.modelName
       };
 
-      // FORCE HTTP/1.1 VIA FETCH: Prevents the "http2.connect is not implemented"
-      // crash on edge/serverless deployment environments.
       const clientConfig = {
         ...bConfig,
         requestHandler: new FetchHttpHandler(),
@@ -194,6 +160,8 @@ Geppetto utilizes specialized tools injected directly into AWS Bedrock conversat
       });
     }
     ```
+
+Code Reference: [CODE](./tollbit/src/core/llm.js)
 
 ### Special Method: Payment Protocol Pre-Flight
 
@@ -229,3 +197,5 @@ To ensure full transparency into the x402 payment lifecycle and to protect again
     ```
 
 By wrapping all agent generation inside `productionPaymentMiddleware`, we guarantee zero revenue leakage while maintaining verbose system dashboard integrations.
+
+Code Reference: [CODE](./tollbit/src/core/middleware.js)

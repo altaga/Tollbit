@@ -28,6 +28,7 @@ const SYSTEM_PROMPT =
   `When web search results are available, cite the source.`;
 
 const llm = getLLM("Bedrock", process.env.AWS_BEARER_TOKEN_BEDROCK || "", {
+  region: "us-east-1",
   modelName: "us.meta.llama3-1-70b-instruct-v1:0",
 });
 
@@ -38,8 +39,8 @@ const agentWithTools = createAgent({
   tools: buildTools(),
   systemPrompt:
     SYSTEM_PROMPT +
-    `\n\n[TOOL DIRECTIVE]\nWeb Search is ACTIVE. ` +
-    `You MUST use the duckduckgo-search tool for factual questions. ` +
+    `\n\n[TOOL DIRECTIVE]\nTools are ACTIVE. ` +
+    `Use get_weather_data for weather queries and duckduckgo-search for factual/news questions. ` +
     `Do NOT answer from memory — search first, then synthesize.`,
 });
 
