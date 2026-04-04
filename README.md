@@ -1,4 +1,4 @@
-# Tollbit — Pay-per-call APIs using x402 and OWS
+# Tollbit — Pay-per-call APIs and Intelligence using x402 and OWS
 
 ## Turn any API into a monetized endpoint — no API keys, just a wallet.
 
