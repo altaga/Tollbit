@@ -4,6 +4,7 @@ import {
   getWallet,
   createApiKey,
   signMessage,
+  signTransaction,
 } from "@open-wallet-standard/core";
 
 const app = express();
@@ -139,6 +140,48 @@ app.post("/api/wallets/:name/sign", (req, res) => {
   } catch (error) {
     res.status(403).json({
       error: `Signing failed. Check your API key and permissions. ${error.message}`,
+    });
+  }
+});
+
+// ==========================================
+// 5. Sign a Transaction
+// ==========================================
+/**
+ * Expects a JSON body:
+ * {
+ * "chain": "evm",
+ * "txHex": "0x02f8..." 
+ * }
+ */
+app.post("/api/wallets/:name/sign-transaction", (req, res) => {
+  const { name } = req.params;
+  const { chain, txHex } = req.body;
+  const apiToken = req.headers["x-api-key"];
+
+  if (!apiToken) {
+    return res.status(401).json({ 
+      error: "Unauthorized. Please provide your API key in the 'x-api-key' header." 
+    });
+  }
+
+  if (!chain || !txHex) {
+    return res.status(400).json({ 
+      error: "'chain' and 'txHex' (hex-encoded transaction) are required." 
+    });
+  }
+
+  try {
+    // We use the apiToken as the passphrase to decrypt the wallet access
+    const result = signTransaction(name, chain, txHex, apiToken);
+
+    res.status(200).json({
+      message: "Transaction signed successfully",
+      result: result, // Returns { signature, recoveryId (optional) }
+    });
+  } catch (error) {
+    res.status(403).json({
+      error: `Transaction signing failed. ${error.message}`,
     });
   }
 });

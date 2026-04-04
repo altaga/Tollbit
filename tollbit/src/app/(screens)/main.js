@@ -1,15 +1,7 @@
-/**
- * 🛰️ GEPPETTO LABS - MAIN CHAT DASHBOARD
- * 
- * This is the primary screen where users interact with the AI agents.
- * It features the Gemini-inspired header (Logo + Wallet status) and 
- * the full-screen AIAppChat component.
- */
 
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
-import { Image, View } from "react-native";
+import { Image, Platform, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import LogoText from "../../assets/logotxtb.png"; // Horizontal logo variant.
@@ -43,7 +35,7 @@ export default function Main() {
     <SafeAreaView style={GlobalStyles.container}>
       {/* HEADER: Contains branding and the compact wallet connection toggle. */}
       <View style={GlobalStyles.header}>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           {/* MENU: Placeholder for future side-navigation functionality. */}
           <Image
             source={LogoText}
@@ -56,6 +48,18 @@ export default function Main() {
             }}
           />
         </View>
+
+        <Text style={{
+          color: "#9AA0A6",
+          fontSize: 7,
+          fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
+          textTransform: "uppercase",
+          textAlign: 'center',
+          letterSpacing: 2,
+          opacity: 0.8,
+        }}>
+          x402 Gateway{"\n"}Pay-per-call AI
+        </Text>
 
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           {/* WALLET BUTTON: Header-optimized variant. */}

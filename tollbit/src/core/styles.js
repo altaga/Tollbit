@@ -1,9 +1,9 @@
 import {
-    Dimensions,
-    PixelRatio,
-    Platform,
-    StatusBar,
-    StyleSheet,
+  Dimensions,
+  PixelRatio,
+  Platform,
+  StatusBar,
+  StyleSheet,
 } from "react-native";
 
 const normalizeFontSize = (size) => {
@@ -78,7 +78,7 @@ export const GeminiStyles = StyleSheet.create({
     lineHeight: 48,
     marginBottom: 32,
   },
-  
+
   // Suggestion Chips
   suggestionsList: {
     paddingHorizontal: 24,
@@ -270,6 +270,8 @@ export const GeminiStyles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 24,
     borderBottomWidth: 1,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.05)",
     borderBottomColor: "rgba(255, 255, 255, 0.05)",
   },
   sessionSpendLabel: {
@@ -283,6 +285,26 @@ export const GeminiStyles = StyleSheet.create({
     color: "#ffffffff",
     fontSize: 14,
     fontFamily: "Inter_700Bold",
+  },
+
+  // Cohesive Faucet Integration
+  faucetButtonCohesive: {
+    backgroundColor: "rgba(245, 158, 11, 0.1)", // Subtle Amber tint
+    borderColor: "rgba(245, 158, 11, 0.2)",
+    borderWidth: 1,
+    borderRadius: 20, // Match header buttons
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  faucetButtonTextCohesive: {
+    color: "#F59E0B", // Amber
+    fontSize: 12,
+    fontFamily: "Inter_700Bold",
+  },
+  faucetButtonCohesiveDisabled: {
+    opacity: 0.5,
   },
 });
 
@@ -414,34 +436,6 @@ export const WalletButtonHeaderStyles = StyleSheet.create({
     fontWeight: "600",
     fontFamily: "Inter_700Bold",
   },
-  faucetButton: {
-    backgroundColor: "#DFFF00", // Neon Chartreuse
-    borderColor: "#000000",
-    borderWidth: 1.5,
-    borderRadius: 9999, // Pill-shape
-    marginRight: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    // THE HARD SHADOW (Brutalist style)
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000000",
-        shadowOffset: { width: 3, height: 3 },
-        shadowOpacity: 1,
-        shadowRadius: 0,
-      },
-      android: { elevation: 4 },
-      web: { boxShadow: "3px 3px 0px #000000" },
-    }),
-  },
-  faucetButtonText: {
-    color: "#000000",
-    fontSize: 9,
-    fontWeight: "900",
-    fontFamily: "Inter_700Bold",
-    textTransform: "uppercase",
-    letterSpacing: 1.5,
-  },
   faucetButtonDisabled: {
     backgroundColor: "rgba(223, 255, 0, 0.3)",
     borderColor: "rgba(0, 0, 0, 0.3)",
@@ -454,5 +448,84 @@ export const WalletButtonHeaderStyles = StyleSheet.create({
   },
 });
 
+
+// Finance Components (Editorial/Brutal style)
+export const FinanceStyles = StyleSheet.create({
+  card: {
+    backgroundColor: "#F9F9F6", // Off-white
+    borderWidth: 2,
+    borderColor: "#000000",
+    padding: 20,
+    marginVertical: 12,
+    alignSelf: "stretch",
+    borderRadius: 0, // Razor sharp
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 4, height: 4 },
+        shadowOpacity: 1,
+        shadowRadius: 0,
+      },
+      android: { elevation: 4 },
+      web: { boxShadow: "4px 4px 0px #000000" },
+    }),
+  },
+  ticker: {
+    fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
+    fontSize: 12,
+    color: "#000000",
+    textTransform: "uppercase",
+    letterSpacing: 2,
+    marginBottom: 4,
+  },
+  name: {
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    color: "#000000",
+    marginBottom: 12,
+  },
+  priceContainer: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 8,
+  },
+  price: {
+    fontSize: 42,
+    fontFamily: "Inter_900Black",
+    color: "#000000",
+    letterSpacing: -1,
+  },
+  change: {
+    fontSize: 14,
+    fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: "#DFFF00", // Neon Chartreuse
+    color: "#000000",
+    fontWeight: "bold",
+  },
+  metaContainer: {
+    marginTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: "#000000",
+    paddingTop: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  metaItem: {
+    gap: 2,
+  },
+  metaLabel: {
+    fontSize: 9,
+    color: "#666666",
+    textTransform: "uppercase",
+    fontFamily: "Inter_400Regular",
+  },
+  metaValue: {
+    fontSize: 12,
+    color: "#000000",
+    fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
+  }
+});
 
 export default GlobalStyles;

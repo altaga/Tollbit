@@ -40,7 +40,7 @@ const agentWithTools = createAgent({
   systemPrompt:
     SYSTEM_PROMPT +
     `\n\n[TOOL DIRECTIVE]\nTools are ACTIVE. ` +
-    `Use get_weather_data for weather queries and duckduckgo-search for factual/news questions. ` +
+    `Use get_weather_data for weather queries, duckduckgo-search for factual/news questions, and get_stock_quote for financial/stock data. ` +
     `Do NOT answer from memory — search first, then synthesize.`,
 });
 
@@ -68,7 +68,7 @@ const selectPayment = async (c, next) => {
     paymentCheckTools = productionPaymentMiddleware({
       "POST /api/advance": {
         accepts: [{ scheme: "exact", price: "$0.01", network: "eip155:84532", payTo: globalAgentAddress }],
-        description: "Geppetto Advanced + Web Search",
+        description: "Geppetto Advanced + Tools (Finance/Search)",
         mimeType: "application/json",
       },
     }, resourceServer);

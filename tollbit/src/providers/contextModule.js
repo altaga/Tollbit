@@ -23,7 +23,7 @@ class ContextProvider extends React.Component {
         // chatGeneral: Shared array of message objects {message, type, time, tool}.
         chatGeneral: [
           {
-            message: `Hello i'm Geppetto, your personal AI Agent, at your service!`,
+            message: `Hello i'm Geppetto - a monetized AI agent`,
             type: "system",
             time: Date.now(),
             tool: "",

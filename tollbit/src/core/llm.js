@@ -13,6 +13,7 @@ import { AIMessage, HumanMessage, SystemMessage } from "@langchain/core/messages
 import { FetchHttpHandler } from "@smithy/fetch-http-handler";
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
+import { financeTool } from "./tools/finance";
 
 export { AIMessage, HumanMessage, SystemMessage };
 
@@ -66,7 +67,8 @@ const weatherTool = tool(
 export function buildTools() {
   return [
     new DuckDuckGoSearch({ maxResults: 5 }),
-    weatherTool
+    weatherTool,
+    financeTool
   ];
 }
 

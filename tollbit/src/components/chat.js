@@ -22,10 +22,11 @@ import {
 } from "react-native";
 import { Toast } from "toastify-react-native";
 
-import { GeminiStyles } from "../core/styles";
+import { GeminiStyles, FinanceStyles } from "../core/styles";
 import { formatTimestamp } from "../core/utils";
 import ContextModule from "../providers/contextModule";
 import { useWallet } from "../providers/walletProvider";
+import FinanceCard from "./FinanceCard";
 
 const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
@@ -37,9 +38,9 @@ const AI_URL = "";
  * Maps UI labels to backend routes, pricing, and diagnostic IDs.
  */
 const TIERS = [
-  { label: "Basic ($0.001)", subLabel: "8B - Answers quickly", route: "/api/basic", price: "$0.001", toolPrice: "$0.003", id: "#101" },
-  { label: "Advanced ($0.005)", subLabel: "17B - Solves complex problems", route: "/api/advance", price: "$0.005", toolPrice: "$0.01", id: "#102" },
-  { label: "Expert ($0.01)", subLabel: "70B - Advanced math and code", route: "/api/expert", price: "$0.01", toolPrice: "$0.02", id: "#103" },
+  { label: "Fast — $0.001", subLabel: "Quick answers", route: "/api/basic", price: "$0.001", toolPrice: "$0.003", id: "#101" },
+  { label: "Smart — $0.005", subLabel: "Better reasoning & responses", route: "/api/advance", price: "$0.005", toolPrice: "$0.01", id: "#102" },
+  { label: "Powerful — $0.01", subLabel: "Deep analysis, code, complex tasks", route: "/api/expert", price: "$0.01", toolPrice: "$0.02", id: "#103" },
 ];
 
 /**
@@ -57,19 +58,22 @@ const SUGGESTIONS = [
 
 export default function AIAppChat() {
   const context = useContext(ContextModule);
-  const { walletClient, account, status, connect } = useWallet();
+  const { walletClient, account, status, connect, usdcBalance } = useWallet();
 
   const listRef = useRef(null);
 
   // UI STATE
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [faucetLoading, setFaucetLoading] = useState(false);
+  const [faucetClaimed, setFaucetClaimed] = useState(false);
   const [tierIndex, setTierIndex] = useState(0);
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [searchEnabled, setSearchEnabled] = useState(false);
   const [weatherEnabled, setWeatherEnabled] = useState(false);
-  const toolsEnabled = searchEnabled || weatherEnabled;
+  const [financeEnabled, setFinanceEnabled] = useState(false);
+  const toolsEnabled = searchEnabled || weatherEnabled || financeEnabled;
   const [tick, setTick] = useState(0);
   const [mounted, setMounted] = useState(false);
 
@@ -183,7 +187,8 @@ export default function AIAppChat() {
           "X-Geppetto-Trace-Id": traceId,
           "X-Tools-Enabled": toolsEnabled ? "true" : "false",
           "X-Search-Enabled": searchEnabled ? "true" : "false",
-          "X-Weather-Enabled": weatherEnabled ? "true" : "false"
+          "X-Weather-Enabled": weatherEnabled ? "true" : "false",
+          "X-Finance-Enabled": financeEnabled ? "true" : "false"
         },
         body: JSON.stringify({
           message: userMsg,
@@ -192,6 +197,7 @@ export default function AIAppChat() {
           toolsEnabled,
           searchEnabled,
           weatherEnabled,
+          financeEnabled,
           context: { thread_id: account },
         }),
       });
@@ -253,7 +259,33 @@ export default function AIAppChat() {
     } finally {
       setLoading(false);
     }
-  }, [message, loading, walletClient, account, tierIndex, context, chatGeneral, searchEnabled, weatherEnabled]);
+  }, [message, loading, walletClient, account, tierIndex, context, chatGeneral, searchEnabled, weatherEnabled, financeEnabled]);
+
+  // FAUCET LOGIC
+  const handleFaucet = useCallback(async () => {
+    if (!account || faucetLoading || faucetClaimed) return;
+    
+    setFaucetLoading(true);
+    try {
+      const response = await fetch("/api/faucet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ address: account }),
+      });
+
+      const data = await response.json();
+      if (response.ok) {
+        setFaucetClaimed(true);
+        Toast.success("USDC Drop Requested! Hash: " + data.hash.substring(0, 10));
+      } else {
+        throw new Error(data.error || "Faucet drop failed");
+      }
+    } catch (err) {
+      Toast.error(err.message);
+    } finally {
+      setFaucetLoading(false);
+    }
+  }, [account, faucetLoading, faucetClaimed]);
 
   // HYDRATION FIX: Safely return empty UI before rendering to prevent client/server mismatches.
   // This must be placed AFTER all hooks (useState, useRef, useCallback) to obey the Rules of Hooks.
@@ -267,11 +299,30 @@ export default function AIAppChat() {
       style={styles.container}
       keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
-      {/* SUB-HEADER: SESSION SPEND (Fixed Height) */}
-      {!showHero && (
+      {/* SUB-HEADER: SESSION SPEND / FAUCET ACTION (Fixed Height) */}
+      {status === "connected" && (
         <View style={GeminiStyles.subHeader}>
-          <Text style={GeminiStyles.sessionSpendLabel}>Current Session Spend</Text>
-          <Text style={GeminiStyles.sessionSpendAmount}>{formattedSpend} USDC</Text>
+          {parseFloat(usdcBalance) === 0 && !faucetClaimed ? (
+            <>
+              <Text style={GeminiStyles.sessionSpendLabel}>Insufficient Funds</Text>
+              <Pressable 
+                style={[GeminiStyles.faucetButtonCohesive, faucetLoading && GeminiStyles.faucetButtonCohesiveDisabled]} 
+                onPress={handleFaucet}
+                disabled={faucetLoading}
+              >
+                {faucetLoading ? (
+                  <ActivityIndicator size="small" color="#F59E0B" />
+                ) : (
+                  <Text style={GeminiStyles.faucetButtonTextCohesive}>Get Testnet USDC</Text>
+                )}
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={GeminiStyles.sessionSpendLabel}>Current Session Spend</Text>
+              <Text style={GeminiStyles.sessionSpendAmount}>{formattedSpend} USDC</Text>
+            </>
+          )}
         </View>
       )}
 
@@ -283,7 +334,7 @@ export default function AIAppChat() {
             onPress={() => setShowToolsMenu(false)}
           />
           <View style={[GeminiStyles.toolsMenuContainer, { paddingVertical: 8 }]}>
-            <Text style={[GeminiStyles.modelItemSub, { paddingHorizontal: 16, paddingBottom: 8, color: '#9AA0A6', letterSpacing: 1, textTransform: 'uppercase', fontSize: 10 }]}>Agent Tools</Text>
+            <Text style={[GeminiStyles.modelItemSub, { paddingHorizontal: 16, paddingBottom: 8, color: '#9AA0A6', letterSpacing: 1, textTransform: 'uppercase', fontSize: 10 }]}>Agent Tools & APIs</Text>
             
             {/* WEB SEARCH TOOL */}
             <Pressable
@@ -318,7 +369,7 @@ export default function AIAppChat() {
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Ionicons name="sunny-outline" size={16} color={weatherEnabled ? "#6366F1" : "#E3E3E3"} />
-                  <Text style={[GeminiStyles.modelItemTitle, weatherEnabled && { color: '#6366F1' }]}>Weather</Text>
+                  <Text style={[GeminiStyles.modelItemTitle, weatherEnabled && { color: '#6366F1' }]}>Weather API</Text>
                 </View>
                 <Text style={GeminiStyles.modelItemSub}>
                   Open-Meteo · {weatherEnabled ? TIERS[tierIndex].toolPrice : TIERS[tierIndex].price}
@@ -334,6 +385,31 @@ export default function AIAppChat() {
                 ]} />
               </View>
             </Pressable>
+
+            {/* FINANCE TOOL */}
+            <Pressable
+              style={[GeminiStyles.modelMenuItem, financeEnabled && GeminiStyles.modelMenuItemActive]}
+              onPress={() => setFinanceEnabled(prev => !prev)}
+            >
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Ionicons name="stats-chart-outline" size={16} color={financeEnabled ? "#6366F1" : "#E3E3E3"} />
+                  <Text style={[GeminiStyles.modelItemTitle, financeEnabled && { color: '#6366F1' }]}>Finance API</Text>
+                </View>
+                <Text style={GeminiStyles.modelItemSub}>
+                  Real-time Quotes · {financeEnabled ? TIERS[tierIndex].toolPrice : TIERS[tierIndex].price}
+                </Text>
+              </View>
+              <View style={[
+                { width: 36, height: 20, borderRadius: 10, justifyContent: 'center', paddingHorizontal: 2 },
+                { backgroundColor: financeEnabled ? '#6366F1' : '#3A3A3A' }
+              ]}>
+                <View style={[
+                  { width: 16, height: 16, borderRadius: 8, backgroundColor: '#fff' },
+                  { transform: [{ translateX: financeEnabled ? 16 : 0 }] }
+                ]} />
+              </View>
+            </Pressable>
           </View>
         </>
       )}
@@ -345,7 +421,8 @@ export default function AIAppChat() {
             style={GeminiStyles.modelMenuOverlay}
             onPress={() => setShowModelMenu(false)}
           />
-          <View style={GeminiStyles.modelMenuContainer}>
+          <View style={[GeminiStyles.modelMenuContainer, { paddingVertical: 8 }]}>
+            <Text style={[GeminiStyles.modelItemSub, { paddingHorizontal: 16, paddingBottom: 8, color: '#9AA0A6', letterSpacing: 1, textTransform: 'uppercase', fontSize: 10 }]}>Choose how much to pay</Text>
             {TIERS.map((tier, idx) => (
               <Pressable
                 key={idx}
@@ -423,7 +500,15 @@ export default function AIAppChat() {
                         </View>
                       )}
                       
-                      <Text style={[styles.messageText, { color: "white" }]}>{item.message}</Text>
+                      {(() => {
+                        try {
+                          if (item.message.startsWith('{') && item.message.includes('finance_quote')) {
+                            const data = JSON.parse(item.message);
+                            return <FinanceCard data={data} />;
+                          }
+                        } catch (e) {}
+                        return <Text style={[styles.messageText, { color: "white" }]}>{item.message}</Text>;
+                      })()}
                     </View>
                   )}
                   <Text style={styles.timestamp}>{formatTimestamp(item.time)}</Text>
@@ -463,7 +548,7 @@ export default function AIAppChat() {
 
             {/* VISIBLE ANIMATED INPUT */}
             <AnimatedTextInput
-              placeholder="Ask Geppetto"
+              placeholder="Send a paid request..."
               placeholderTextColor="#9AA0A6"
               multiline
               maxLength={2000}
