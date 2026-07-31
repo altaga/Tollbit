@@ -34,7 +34,7 @@
     "@x402/fetch": "^2.8.0",
     "@x402/hono": "^2.8.0",
     "duck-duck-scrape": "^2.2.7",
-    "expo": "~54.0.33",
+    "expo": "~57.0.9",
     "expo-constants": "~18.0.13",
     "expo-font": "~14.0.11",
     "expo-haptics": "~15.0.8",
